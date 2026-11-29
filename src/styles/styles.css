@@ -585,3 +585,10 @@ body{background:#fcfaf7;color:#2f2829}
 .rh-home-shade-price strong{font-size:22px}
 @media(min-width:801px){.desktop-nav{gap:clamp(12px,2.2vw,38px);padding-inline:18px}}
 @media(max-width:700px){.rh-home-shopping-info{grid-template-columns:1fr;gap:0;padding:8px 0}.rh-home-shopping-info>a{padding:9px 0}.rh-home-method-guide{grid-template-columns:1fr 1fr;gap:8px}.rh-home-method-guide>div{grid-column:1/-1}.rh-home-method-guide a{padding:12px 23px 12px 10px}.rh-home-method-guide a svg{right:5px;top:12px;width:13px}.rh-home-method-guide a strong{font-size:12px}}
+
+/* Price ranges and readable calls to action, including narrow iPhone layouts. */
+.rh-length-collection .rh-collection-trio .rh-home-product-cta{color:#fff;display:flex;align-items:center;justify-content:space-between;letter-spacing:0;font-size:13px;line-height:1.4;min-height:42px}
+.rh-length-collection .rh-collection-trio .rh-home-product-cta svg{flex:none;color:#fff}
+.rh-length-collection .rh-collection-trio .rh-home-price-variation{color:#695a61;font-size:11px;letter-spacing:0;line-height:1.35}
+.rh-home-product-price strong{font-size:clamp(16px,2vw,23px);line-height:1.2;overflow-wrap:normal}
+@media(max-width:550px){.rh-length-collection .rh-collection-trio .rh-home-product-cta{font-size:12px;padding:10px 8px}.rh-home-product-price strong{font-size:16px}.rh-home-product-price small{display:block;width:100%}}

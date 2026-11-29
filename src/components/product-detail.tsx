@@ -15,7 +15,7 @@ export function ProductDetail({product,initialColor,initialLength}:{product:Prod
   const colors=Array.from(groups.keys());
   const starting=initialProductVariant(product.variations,initialColor&&groups.has(initialColor)?initialColor:undefined,initialLength);
   const [color,setColor]=useState(starting?.color||colors[0]);
-  const [length,setLength]=useState(starting?.length||"");
+  const [length,setLength]=useState(initialLength&&product.variations.some(v=>v.length===initialLength)?initialLength:starting?.length||"");
   const [quantity,setQuantity]=useState(1);
   const [added,setAdded]=useState(false);
   const [galleryIndex,setGalleryIndex]=useState(0);
@@ -31,7 +31,7 @@ export function ProductDetail({product,initialColor,initialLength}:{product:Prod
   },[]);
   const choices=groups.get(color)||[];
   const available=choices.filter(buyableVariant);
-  const selected=choices.find(v=>v.length===length)||available[0]||choices[0];
+  const selected=length?choices.find(v=>v.length===length):available[0]||choices[0];
   const metaView=useRef("");
   useEffect(()=>{
     const track=()=>{
@@ -94,21 +94,21 @@ export function ProductDetail({product,initialColor,initialLength}:{product:Prod
         <div className="rh-eyebrow">RUBY HAIR · 100 % ECHTHAAR</div>
         <h1>{product.name}</h1>
         <p className="rh-detail-summary">{product.intro}</p>
-        <div className="rh-price" aria-live="polite">{selected?euros(selected.price):"Preis auf Anfrage"}{selected&&<small className="rh-unit-price-label"> / Packung</small>}</div>
+        <div className="rh-price" aria-live="polite">{selected?euros(selected.price):"In dieser Länge nicht verfügbar"}{selected&&<small className="rh-unit-price-label"> / Packung</small>}</div>
         <BlackFridayBadge hint/>
-        <p className="rh-price-note">Alle Preise inkl. 19 % MwSt., zzgl. 4,99 € DHL-Versand innerhalb Deutschlands. Preis und Verfügbarkeit werden an der Kasse nochmals geprüft. <Link href="/versand-zahlung/">Versand & Zahlung ↗</Link></p>
+        <p className="rh-price-note">Der Preis gilt für die gewählte Farbe und Länge. Alle Preise inkl. 19 % MwSt., zzgl. 4,99 € DHL-Versand oder kostenlose Abholung in Essen. <Link href="/versand-zahlung/">Versand & Zahlung ↗</Link></p>
         <div className="rh-product-summary-tags"><span>{product.material}</span><span>{product.pack} / Packung</span></div>
         <fieldset id="rh-product-options" className="rh-choice"><legend>01 / WÄHLE DEINE FARBE <span>· {selected?.color_label}</span></legend>
           <div className="rh-color-options">
             {colors.map(value=>{
               const options=groups.get(value)||[];
               const first=options.find(buyableVariant)||options[0];
-              const next=variantAfterColorChange(options,selected?.length);
+              const next=variantAfterColorChange(options,length);
               return <button key={value} className="rh-color-choice" type="button"
                 aria-label={"Farbe "+first.color_label} aria-pressed={color===value}
                 disabled={!options.some(buyableVariant)}
-                onClick={()=>{setColor(value);setLength(next?.length||"");setQuantity(1);setAdded(false);setGalleryIndex(0)}}>
-                <img src={first.image} alt="" loading="lazy"/><span>{first.color_label}</span>{!options.some(buyableVariant)&&<small>Ausverkauft</small>}
+                onClick={()=>{setColor(value);setLength(next?.length||length);setQuantity(1);setAdded(false);setGalleryIndex(0)}}>
+                <img src={first.image} alt="" loading="lazy"/><span>{first.color_label}</span>{!options.some(buyableVariant)?<small>Ausverkauft</small>:!next||!buyableVariant(next)?<small>Andere Länge verfügbar</small>:<small>{euros(next.price)}</small>}
               </button>;
             })}
           </div>
@@ -128,7 +128,7 @@ export function ProductDetail({product,initialColor,initialLength}:{product:Prod
           <p className={"rh-availability"+(!inStock?" rh-not-available":"")} aria-live="polite">
             {!inStock?"Ausverkauft":stockLimit===0?"Verfügbare Menge bereits im Warenkorb":selected?.stock_quantity!=null?`Noch ${selected.stock_quantity} Packungen verfügbar`:"Verfügbar"}
           </p>
-          <div className="rh-product-current-choice"><strong>{selected?.color_label||"Farbe"} · {selected?.length_label||"Länge"}</strong><small>{product.pack} / Packung</small></div>
+          <div className="rh-product-current-choice"><strong>{selected?.color_label||choices[0]?.color_label||"Farbe"} · {selected?.length_label||product.variations.find(v=>v.length===length)?.length_label||"Länge"}</strong><small>{product.pack} / Packung</small></div>
           <div className="rh-product-purchase-row">
             <div><label className="rh-qty-label" htmlFor="rh-quantity">Packungen</label>
               <div className="rh-qty-control"><button disabled={!canAdd||safeQuantity<=1} onClick={()=>{setQuantity(Math.max(1,safeQuantity-1));setAdded(false)}} aria-label="Menge verringern" type="button">−</button>

@@ -6,7 +6,7 @@ export function initialProductVariant(variants:Variation[],color?:string,length?
  return (length?pool.find(v=>v.length===length&&buyableVariant(v))||pool.find(v=>v.length===length):undefined)||pool.find(buyableVariant)||pool[0];
 }
 export function variantAfterColorChange(choices:Variation[],length?:string){
- return choices.find(v=>v.length===length&&buyableVariant(v))||choices.find(buyableVariant)||choices.find(v=>v.length===length)||choices[0];
+ return length?choices.find(v=>v.length===length&&buyableVariant(v))||choices.find(v=>v.length===length):choices.find(buyableVariant)||choices[0];
 }
 export function remainingCartStock(v:Variation|undefined,already:number){
  if(!v||!buyableVariant(v))return 0;

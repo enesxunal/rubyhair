@@ -12,9 +12,10 @@ test("default picks purchasable stock; an explicit unavailable color stays visib
  assert.equal(initialProductVariant([v,a,b,c],"ruby","45-50-cm")?.id,1);
  assert.equal(initialProductVariant([v,a,b,c],"6","55-60-cm")?.id,3);
 });
-test("changing color retains current length whenever available",()=>{
+test("changing color never silently switches length even if unavailable",()=>{
  assert.equal(variantAfterColorChange([a,b],"55-60-cm")?.id,3);
- assert.equal(variantAfterColorChange([c],"45-50-cm")?.id,4);
+ assert.equal(variantAfterColorChange([c],"45-50-cm"),undefined);
+ assert.equal(variantAfterColorChange([v,b],"45-50-cm")?.id,1);
 });
 test("remaining stock respects existing cart quantity and rejects unavailable variants",()=>{
  assert.equal(remainingCartStock(a,3),2);

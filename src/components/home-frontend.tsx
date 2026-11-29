@@ -204,11 +204,12 @@ function HomeFooter(){
   </>;
 }
 function CollectionPrice({product,length,verified}:{product?:Product;length?:string;verified:boolean}){
-  const {colors,minPrice}=homeCollectionSummary(product,length);
+  const {colors,minPrice,maxPrice}=homeCollectionSummary(product,length);
   return <><div className="rh-home-product-price" aria-live="polite">
-    {minPrice!==null?<><span>ab</span> <strong>{euros(minPrice)}</strong><small> / Packung</small></>:
+    {minPrice!==null?<><strong>{euros(minPrice)}{maxPrice!==null&&maxPrice>minPrice?<><span className="rh-home-range-dash"> – </span>{euros(maxPrice)}</>:null}</strong><small> / Packung</small></>:
       <span>{verified?"Derzeit ausverkauft":"Preis im Shop ansehen"}</span>}
   </div>
+  {minPrice!==null&&maxPrice!==null&&maxPrice>minPrice&&<span className="rh-home-price-variation">Preis je nach Farbe</span>}
   {verified&&colors>0&&<span className="rh-home-stock-note">{colors} {colors===1?"Farbe verfügbar":"Farben verfügbar"}</span>}</>;
 }
 export default function HomeFrontend({instagramPosts=[]}:{instagramPosts?:InstagramFeedPost[]}){

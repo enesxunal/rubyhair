@@ -41,7 +41,7 @@ export function ShadeGrid({product,selectedLength}:{product:Product;selectedLeng
       <strong>{product.name}{labelLength?" · "+labelLength:""}</strong>
       <small>Farbe {label}</small>
      </div><span className="rh-price-small">
-      {available.length?"ab "+euros(Math.min(...available.map(v=>v.price))):card.status==="unavailable"?"Ausverkauft":"Nur auf Anfrage"}
+      {available.length?(new Set(available.map(v=>v.price)).size>1?euros(Math.min(...available.map(v=>v.price)))+" – "+euros(Math.max(...available.map(v=>v.price))):euros(available[0].price)):card.status==="unavailable"?"Ausverkauft":"Nur auf Anfrage"}
      </span></div>
     </>;
     if(card.status==="listed"){
