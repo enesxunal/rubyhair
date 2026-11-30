@@ -1,7 +1,7 @@
 "use client";
 import {journeyHeaders,trackJourney} from "@/lib/journey-client";
 import {reportCheckoutDiagnostic} from "@/lib/checkout-diagnostics-client";
-import {useEffect,useRef,useState} from "react";
+import {useEffect,useRef,useState,type ReactNode} from "react";
 import type {CartLine} from "./cart-context";
 import type {CheckoutAddressData} from "./checkout-address-preview";
 
@@ -52,7 +52,7 @@ type WalletWindow=Window&{paypal?:PayPalSDK;google?:GooglePayAPI;ApplePaySession
 type Props={
  lines:CartLine[];address:CheckoutAddressData|null;cartReady:boolean;totalCents:number;couponCode?:string;
  appleEnabled:boolean;googleEnabled:boolean;accepted:boolean;claimPayment:()=>boolean;releasePayment:()=>void;
- chosenWallet:Method|null;onSelectWallet:(method:Method)=>void;
+ consentPanel?:ReactNode;chosenWallet:Method|null;onSelectWallet:(method:Method)=>void;
 };
 const PAYPAL_URL="https://www.paypal.com/web-sdk/v6/core";
 const GOOGLE_URL="https://pay.google.com/gp/p/js/pay.js";
@@ -89,7 +89,7 @@ function loadAppleSdk():Promise<void>{
 function asError(e:unknown):string{return e instanceof Error?e.message:"UNKNOWN_WALLET_ERROR"}
 const money=(cents:number)=>(cents/100).toFixed(2);
 
-export default function PayPalWalletCheckout({lines,address,cartReady,totalCents,couponCode,appleEnabled,googleEnabled,accepted,claimPayment,releasePayment,chosenWallet,onSelectWallet}:Props){
+export default function PayPalWalletCheckout({lines,address,cartReady,totalCents,couponCode,appleEnabled,googleEnabled,accepted,claimPayment,releasePayment,chosenWallet,onSelectWallet,consentPanel}:Props){
  const appleHost=useRef<HTMLDivElement>(null),googleHost=useRef<HTMLDivElement>(null);
  const paymentMethod=useRef<GooglePayClient|null>(null);
  const [appleReady,setAppleReady]=useState(false),[googleReady,setGoogleReady]=useState(false);
@@ -251,11 +251,17 @@ export default function PayPalWalletCheckout({lines,address,cartReady,totalCents
  return <section className="rh-payment-action-area rh-wallet-actions rh-stacked-wallet-actions" aria-label="Digitale Wallets">
   {appleEnabled&&<div className="rh-payment-row" data-selected={chosenWallet==="apple_pay"}>
    <button type="button" className="rh-payment-row-select" disabled={!appleReady} aria-label={appleReady?"Apple Pay auswählen":"Apple Pay auf diesem Gerät nicht verfügbar"} aria-expanded={chosenWallet==="apple_pay"} onClick={()=>onSelectWallet("apple_pay")}><span className="rh-payment-row-radio" aria-hidden="true"/><span className="rh-payment-row-copy"><strong>Apple Pay</strong><small>{appleReady?"Mit Apple Pay bezahlen":"Wird geprüft oder nicht verfügbar"}</small></span><span className="rh-payment-row-marks"><img src="/assets/payment-brands/reference/apple_pay.svg" alt="Apple Pay"/></span></button>
-   <div ref={appleHost} className="rh-wallet-button-host rh-payment-row-panel" hidden={!appleReady||chosenWallet!=="apple_pay"}/>
+   <div className="rh-payment-row-panel" hidden={!appleReady||chosenWallet!=="apple_pay"}>
+    {appleReady&&chosenWallet==="apple_pay"&&consentPanel}
+    <div ref={appleHost} className="rh-wallet-button-host"/>
+   </div>
   </div>}
   {googleEnabled&&<div className="rh-payment-row" data-selected={chosenWallet==="google_pay"}>
    <button type="button" className="rh-payment-row-select" disabled={!googleReady} aria-label={googleReady?"Google Pay auswählen":"Google Pay auf diesem Gerät nicht verfügbar"} aria-expanded={chosenWallet==="google_pay"} onClick={()=>onSelectWallet("google_pay")}><span className="rh-payment-row-radio" aria-hidden="true"/><span className="rh-payment-row-copy"><strong>Google Pay</strong><small>{googleReady?"Mit Google Pay bezahlen":"Wird geprüft oder nicht verfügbar"}</small></span><span className="rh-payment-row-marks"><img src="/assets/payment-brands/reference/google_pay.svg" alt="Google Pay"/></span></button>
-   <div ref={googleHost} className="rh-wallet-button-host rh-payment-row-panel" hidden={!googleReady||chosenWallet!=="google_pay"}/>
+   <div className="rh-payment-row-panel" hidden={!googleReady||chosenWallet!=="google_pay"}>
+    {googleReady&&chosenWallet==="google_pay"&&consentPanel}
+    <div ref={googleHost} className="rh-wallet-button-host"/>
+   </div>
   </div>}
   {processing&&<p role="status">Deine Wallet-Zahlung wird geprüft …</p>}
   {error&&<p role="alert" style={{color:"#a13c50"}}>{error}</p>}

@@ -1210,3 +1210,13 @@ button.rh-editorial-cta{cursor:pointer}
 .rh-delivery-options small,.rh-delivery-options p{font-size:12px;line-height:1.45;color:#77636e}
 .rh-delivery-options b{white-space:nowrap}
 @media(max-width:420px){.rh-delivery-options label{gap:8px;padding:12px 9px}.rh-delivery-options label>svg{width:18px}}
+
+/* Keep mandatory purchase consent adjacent to the selected payment action. */
+.rh-payment-consent-inline{margin:0 0 12px;padding:12px;border:1px solid #b77c4b;border-radius:7px;background:#fff8ef}
+.rh-payment-consent-inline[data-accepted=true]{background:#f3f7f3;border-color:#9cb6a0}
+.rh-payment-consent-inline label{align-items:flex-start;gap:11px;font-size:13px;line-height:1.55;cursor:pointer;color:#392c32}
+.rh-payment-consent-inline input{width:21px;height:21px;margin:1px 0 0;cursor:pointer}
+.rh-payment-consent-inline a{color:#654052;text-decoration:underline;text-underline-offset:2px}
+.rh-payment-consent-inline p{margin:9px 0 0;padding-left:32px;color:#874e20;font-size:12px;line-height:1.45;font-weight:600}
+.rh-payment-consent-inline[data-accepted=true] p{color:#345a3b}
+.rh-payment-consent-inline:focus-within{outline:2px solid #95687a;outline-offset:2px}

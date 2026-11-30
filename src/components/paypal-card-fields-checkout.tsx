@@ -1,7 +1,7 @@
 "use client";
 import {journeyHeaders,trackJourney} from "@/lib/journey-client";
 import {reportCheckoutDiagnostic} from "@/lib/checkout-diagnostics-client";
-import {useEffect,useRef,useState} from "react";
+import {useEffect,useRef,useState,type ReactNode} from "react";
 import type {CartLine} from "@/components/cart-context";
 import type {CheckoutAddressData} from "./checkout-address-preview";
 
@@ -15,7 +15,7 @@ type PaypalSDK={createInstance:(o:{clientToken:string;components:string[];locale
  findEligibleMethods:(o:{countryCode:string;currencyCode:string;amount:string})=>Promise<{isEligible:(s:string)=>boolean}>;
  createCardFieldsOneTimePaymentSession:()=>CardSession;
 }>};
-type Props={agreed:boolean;claimPayment:()=>boolean;releasePayment:()=>void;lines:CartLine[];address:CheckoutAddressData|null;cartReady:boolean;totalCents:number;couponCode?:string};
+type Props={consentPanel?:ReactNode;agreed:boolean;claimPayment:()=>boolean;releasePayment:()=>void;lines:CartLine[];address:CheckoutAddressData|null;cartReady:boolean;totalCents:number;couponCode?:string};
 
 const scriptUrl="https://www.paypal.com/web-sdk/v6/core";
 async function loadPaypal():Promise<PaypalSDK>{
@@ -32,7 +32,7 @@ async function loadPaypal():Promise<PaypalSDK>{
 }
 
 /** Only PayPal-hosted frames handle PAN, expiry and CVV. */
-export default function PayPalCardFieldsCheckout({agreed,claimPayment,releasePayment,lines,address,cartReady,totalCents,couponCode}:Props){
+export default function PayPalCardFieldsCheckout({consentPanel,agreed,claimPayment,releasePayment,lines,address,cartReady,totalCents,couponCode}:Props){
  const numberRef=useRef<HTMLDivElement>(null),expiryRef=useRef<HTMLDivElement>(null),cvvRef=useRef<HTMLDivElement>(null);
  const sessionRef=useRef<CardSession|null>(null),keyRef=useRef<string|null>(null);
  const [cardValid,setCardValid]=useState(false);
@@ -155,6 +155,7 @@ export default function PayPalCardFieldsCheckout({agreed,claimPayment,releasePay
   </div>
   {address&&!cartReady&&<p className="rh-checkout-unavailable-note" role="alert">Der Warenkorb ist noch nicht zur Zahlung freigegeben. Prüfe bitte die Preis- und Bestandsmeldung in deiner Bestellübersicht. Bei einem ungültigen Rabattcode diesen im Warenkorb entfernen.</p>}
   {error&&<p role="alert" style={{color:"#a13c50"}}>{error}</p>}
+  {consentPanel}
   <button type="button" className="rh-payment-primary-link" disabled={!ready} onClick={pay} style={{width:"100%",border:0,opacity:ready?1:.5}}>
    {busy?"Kartenzahlung wird überprüft …":`${(totalCents/100).toFixed(2).replace(".",",")} € zahlungspflichtig mit Karte bestellen`}
   </button>

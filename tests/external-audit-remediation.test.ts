@@ -79,3 +79,16 @@ test("checkout legal consent text stays in one shrinkable mobile flex item",()=>
  assert.match(wallet,/snapshot\.current\.accepted/);
  assert.match(wallet,/!current\.accepted/);
 });
+
+test("purchase consent is shown only beside the selected payment action",()=>{
+ const checkout=readFileSync("src/components/checkout-preview.tsx","utf8");
+ const card=readFileSync("src/components/paypal-card-fields-checkout.tsx","utf8");
+ const wallet=readFileSync("src/components/paypal-wallet-checkout.tsx","utf8");
+ assert.ok(checkout.includes('effectiveChoice==="paypal"&&consentPanel'));
+ assert.ok(checkout.includes('effectiveChoice==="klarna"&&consentPanel'));
+ assert.ok(checkout.includes('consentPanel={effectiveChoice==="card"?consentPanel:null}'));
+ assert.ok(checkout.includes("Bitte Häkchen setzen, um mit der Zahlung fortzufahren."));
+ assert.ok(card.indexOf('{consentPanel}')<card.indexOf('disabled={!ready} onClick={pay}'));
+ assert.ok(wallet.includes('appleReady&&chosenWallet==="apple_pay"&&consentPanel'));
+ assert.ok(wallet.includes('googleReady&&chosenWallet==="google_pay"&&consentPanel'));
+});

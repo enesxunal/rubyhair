@@ -105,6 +105,12 @@ export default function CheckoutPreview({liveTest,checkoutMode="disabled",shippi
    else if(quote?.lines.some(l=>l.status==="out-of-stock"))reportCheckoutDiagnostic("unknown","cart","CART_STOCK_UNAVAILABLE");
    else if(quote?.needsReview)reportCheckoutDiagnostic("unknown","cart","CART_REVIEW_REQUIRED");
   },[regularCheckout,loaded,hasItems,loading,error,quote]);
+  const consentPanel=<div className="rh-unified-payment-consent rh-payment-consent-inline" data-accepted={paymentConsent}>
+    <label><input type="checkbox" checked={paymentConsent} onChange={e=>setPaymentConsent(e.target.checked)} required aria-describedby="rh-payment-consent-hint"/>
+      <span>Ich habe die <a href="/rechtliches/agb/" target="_blank" rel="noopener noreferrer">AGB</a> und die <a href="/rechtliches/widerruf/" target="_blank" rel="noopener noreferrer">Widerrufsbelehrung</a> gelesen und bestätige den kostenpflichtigen Kauf.</span>
+    </label>
+    <p id="rh-payment-consent-hint" role="status">{paymentConsent?"Bedingungen bestätigt.":"Bitte Häkchen setzen, um mit der Zahlung fortzufahren."}</p>
+  </div>;
   return <div className="rh-checkout-v2 rh-shell">
     <nav className="rh-breadcrumb" aria-label="Breadcrumb">
       <Link href="/">Startseite</Link><span>/</span>
@@ -145,12 +151,7 @@ export default function CheckoutPreview({liveTest,checkoutMode="disabled",shippi
           <p className="rh-payment-preview-heading">{gifts.length?"Gemeinsame Zahlung für Waren und Gutscheine mit PayPal":"Wähle deine Zahlungsart"}</p>
           {!canPay&&paymentBlocker&&<p className="rh-checkout-unavailable-note" role={loading?"status":"alert"}>{paymentBlocker}</p>}
           {appliedGift&&<p className="rh-gift-only-paypal-note">Bei Gutscheinzahlung steht PayPal für einen möglichen Restbetrag zur Verfügung. Ist alles gedeckt, erfolgt keine weitere Zahlung.</p>}
-          {checkoutMode!=="disabled"&&!liveTest&&<div className="rh-unified-payment-consent">
-            {!validatedAddress&&<p className="rh-checkout-unavailable-note" role="status">Bitte zuerst oben deine {digitalOnly||pickup?"Rechnungsadresse":"Liefer- und Rechnungsadresse"} vollständig ausfüllen.</p>}
-            <label><input type="checkbox" checked={paymentConsent} onChange={e=>setPaymentConsent(e.target.checked)} required/>
-              <span>Ich habe die <a href="/rechtliches/agb/" target="_blank" rel="noopener noreferrer">AGB</a> und die <a href="/rechtliches/widerruf/" target="_blank" rel="noopener noreferrer">Widerrufsbelehrung</a> gelesen und bestätige den kostenpflichtigen Kauf.</span>
-            </label>
-          </div>}
+          {regularCheckout&&!validatedAddress&&<p className="rh-checkout-unavailable-note" role="status">Bitte zuerst oben deine {digitalOnly||pickup?"Rechnungsadresse":"Liefer- und Rechnungsadresse"} vollständig ausfüllen.</p>}
           <div className="rh-unified-payment-actions rh-stacked-payment-actions">
           {liveTest&&<LiveVariantTestSection state={liveTest} cartReady={payableTestCart}/>}
           {!liveTest&&oneEuroCart&&<div className="rh-payment-action-area">
@@ -160,15 +161,17 @@ export default function CheckoutPreview({liveTest,checkoutMode="disabled",shippi
           {checkoutMode==="disabled"&&!liveTest&&!oneEuroCart&&<div className="rh-payment-action-area"><p>Die letzte Freigabe für den regulären Kauf steht noch aus. Bis dahin wird keine Bestellung ausgelöst.</p></div>}
           {regularCheckout&&<div className="rh-payment-method-list" aria-label="Zahlungsarten">
             {checkoutMode!=="klarna_public"&&<PaymentRow name="PayPal" description="Sicher mit PayPal bezahlen" logos={[{src:"/assets/payment-brands/paypal-wordmark.svg",alt:"PayPal"}]} selected={effectiveChoice==="paypal"} onSelect={()=>selectPayment("paypal")}>
+              {effectiveChoice==="paypal"&&consentPanel}
               <CustomerPaymentSubmit agreed={paymentConsent} claimPayment={claimPayment} releasePayment={releasePayment} method="paypal" lines={lines} gifts={gifts} address={validatedAddress} cartReady={canPay} totalCents={remainingCents} giftCode={gifts.length?undefined:appliedGift?.code} couponCode={lines.length?couponCode||undefined:undefined}/>
             </PaymentRow>}
             {cardAvailable&&<PaymentRow name="Kredit- / Debitkarte" description="Visa, Mastercard oder American Express" logos={[{src:"/assets/payment-brands/visa.svg",alt:"Visa"},{src:"/assets/payment-brands/reference/master.svg",alt:"Mastercard"},{src:"/assets/payment-brands/reference/american_express.svg",alt:"American Express"}]} selected={effectiveChoice==="card"} onSelect={()=>selectPayment("card")}>
-              <PayPalCardFieldsCheckout agreed={paymentConsent} claimPayment={claimPayment} releasePayment={releasePayment} lines={lines} address={validatedAddress} cartReady={canPay} totalCents={remainingCents} couponCode={couponCode||undefined}/>
+              <PayPalCardFieldsCheckout agreed={paymentConsent} consentPanel={effectiveChoice==="card"?consentPanel:null} claimPayment={claimPayment} releasePayment={releasePayment} lines={lines} address={validatedAddress} cartReady={canPay} totalCents={remainingCents} couponCode={couponCode||undefined}/>
             </PaymentRow>}
             {!gifts.length&&!appliedGift&&<PaymentRow name="Klarna" description="Zahlung mit Klarna" logos={[{src:"/assets/payment-brands/reference/klarna.svg",alt:"Klarna"}]} selected={effectiveChoice==="klarna"} onSelect={()=>selectPayment("klarna")}>
+              {effectiveChoice==="klarna"&&consentPanel}
               <CustomerPaymentSubmit agreed={paymentConsent} claimPayment={claimPayment} releasePayment={releasePayment} method="klarna" lines={lines} address={validatedAddress} cartReady={canPay} totalCents={remainingCents} couponCode={couponCode||undefined}/>
             </PaymentRow>}
-            {(applePayEnabled||googlePayEnabled)&&checkoutMode!=="klarna_public"&&lines.length>0&&!gifts.length&&!appliedGift&&remainingCents>0&&<PayPalWalletCheckout accepted={paymentConsent} claimPayment={claimPayment} releasePayment={releasePayment} lines={lines} address={validatedAddress} cartReady={canPay} totalCents={remainingCents} couponCode={couponCode||undefined} appleEnabled={applePayEnabled} googleEnabled={googlePayEnabled} chosenWallet={effectiveChoice==="apple_pay"||effectiveChoice==="google_pay"?effectiveChoice:null} onSelectWallet={selectPayment}/>}
+            {(applePayEnabled||googlePayEnabled)&&checkoutMode!=="klarna_public"&&lines.length>0&&!gifts.length&&!appliedGift&&remainingCents>0&&<PayPalWalletCheckout accepted={paymentConsent} claimPayment={claimPayment} releasePayment={releasePayment} lines={lines} address={validatedAddress} cartReady={canPay} totalCents={remainingCents} couponCode={couponCode||undefined} appleEnabled={applePayEnabled} googleEnabled={googlePayEnabled} chosenWallet={effectiveChoice==="apple_pay"||effectiveChoice==="google_pay"?effectiveChoice:null} onSelectWallet={selectPayment} consentPanel={consentPanel}/>}
           </div>}
           </div>
         </section>
