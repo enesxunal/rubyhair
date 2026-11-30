@@ -13,7 +13,8 @@ import AdminShell from "../admin-shell";
 import {updateFulfillmentAction} from "../actions";
 import {confirmPickupAction} from "../pickup-actions";
 import {confirmManualKlarnaHandoverAction} from "../klarna-manual-actions";
-import {createOrderDhlLabelAction,cancelOrderDhlLabelAction} from "../dhl-order-actions";
+import {dhlFailureText} from "@/lib/dhl-failure-policy";
+import {createOrderDhlLabelAction,cancelOrderDhlLabelAction,validateOrderDhlAction} from "../dhl-order-actions";
 
 export const metadata:Metadata={title:"Bestellungen | Ruby Hair Verwaltung",robots:{index:false,follow:false}};
 export const dynamic="force-dynamic";
@@ -28,7 +29,7 @@ const addressText=(value:unknown)=>{
    .map(key=>typeof a[key]==="string"?a[key]:"").filter(Boolean).join(", ")||null;
 };
 
-export default async function AdminOrders({searchParams}:{searchParams:Promise<{filter?:string;seite?:string;manualKlarna?:string;dhl?:string;pickup?:string}>}){
+export default async function AdminOrders({searchParams}:{searchParams:Promise<{filter?:string;seite?:string;manualKlarna?:string;dhl?:string;dhlCode?:string;dhlOrder?:string;pickup?:string}>}){
  if(!await isAdmin())redirect("/admin/login");
  const params=await searchParams;
  const filter=orderListFilter(params.filter);
@@ -49,7 +50,7 @@ export default async function AdminOrders({searchParams}:{searchParams:Promise<{
    giftPurchases:{select:{id:true,amountCents:true,recipientName:true,delivery:true,recipientEmail:true,status:true,buyerMailStatus:true,recipientMailStatus:true}},
    payments:{select:{eventType:true,provider:true,providerEventId:true}},
    invoice:{select:{invoiceNumber:true}},
-   shippingJob:{select:{status:true,trackingNumber:true}},
+   shippingJob:{select:{status:true,trackingNumber:true,lastError:true,attemptCount:true}},
    notifications:{select:{stage:true,status:true}},
    statusEvents:{orderBy:{createdAt:"asc"},select:{createdAt:true,fromStatus:true,toStatus:true,reason:true}}
   }});
@@ -60,14 +61,15 @@ export default async function AdminOrders({searchParams}:{searchParams:Promise<{
  const totalPages=Math.max(1,Math.ceil(count/20));
  const link=(p:number)=>"/admin/bestellungen?filter="+filter+"&seite="+p;
  return <AdminShell current="orders" title="Bestellübersicht." description="Bestätigte Bestellungen auf einen Blick. Zahlungsversuche, Stornierungen und Testdaten sind getrennt.">
-  <div className="rh-admin-warning"><strong>Checkout-Modus: {publicCheckoutMode()==="disabled"?"Nur Vorbereitung":publicCheckoutMode()==="admin_test"?"Admin-Test":publicCheckoutMode()==="klarna_public"?"Klarna live / DHL manuell":publicCheckoutMode()==="payments_public"?"PayPal + Klarna live / DHL manuell":"Kunden"}.</strong> Klarna-Freigaben und bestätigte Zahlungen zählen als Bestellungen. Versand und Zahlungseinzug sind in den Bestelldetails sichtbar.</div>
+  <div className="rh-admin-warning"><strong>Checkout-Modus: {publicCheckoutMode()==="disabled"?"Nur Vorbereitung":publicCheckoutMode()==="admin_test"?"Admin-Test":publicCheckoutMode()==="klarna_public"?"Klarna live":publicCheckoutMode()==="payments_public"?"PayPal + Klarna live":"Kunden"}.</strong> Klarna-Freigaben und bestätigte Zahlungen zählen als Bestellungen. Versand und Zahlungseinzug sind in den Bestelldetails sichtbar.</div>
   <details className="rh-admin-advanced-tools"><summary>Erweiterte Zahlungs- und Versandprüfung</summary><nav aria-label="Weitere Prüfwerkzeuge">
    <Link href="/admin/klarna-durum">Klarna-Zahlung prüfen (nur lesen)</Link>
    <Link href="/admin/dhl">DHL-Verbindung einrichten</Link>
    <Link href="/admin/erstattungen">Erstattungsstatus prüfen (nur lesen)</Link>
   </nav></details>
   {params.pickup&&<div className="rh-admin-warning">{params.pickup==="completed"?"Persönliche Abholung bestätigt.":"Abholung nicht abgeschlossen. Bitte Zahlungsstatus prüfen und erneut abgleichen."}</div>}
-  {params.dhl&&<div className="rh-admin-warning">{params.dhl==="created"?"DHL-Versandetikett erstellt. PDF in der Bestellung herunterladen.":params.dhl==="canceled"?"DHL-Versandetikett storniert.": "DHL-Vorgang nicht abgeschlossen. Bitte Status prüfen; nicht erneut buchen, solange das Ergebnis unklar ist."}</div>}
+  {params.dhl==="validation"&&<div className="rh-admin-warning" role="status"><strong>DHL-Prüfung Bestellung #{/^\d{1,12}$/.test(params.dhlOrder||"")?params.dhlOrder:"–"}: </strong>{dhlFailureText(params.dhlCode)} <small>{/^DHL_[A-Z0-9_]{1,150}$/.test(params.dhlCode||"")?params.dhlCode:""}</small><p>Keine Buchung, keine Statusänderung.</p></div>}
+  {params.dhl&&params.dhl!=="validation"&&<div className="rh-admin-warning">{params.dhl==="created"?"DHL-Versandetikett erstellt. PDF in der Bestellung herunterladen.":params.dhl==="canceled"?"DHL-Versandetikett storniert.": "DHL-Vorgang nicht abgeschlossen. Bitte Status prüfen; nicht erneut buchen, solange das Ergebnis unklar ist."}</div>}
   <div className="rh-admin-pill-row">
    <span className="rh-admin-stat-pill">{confirmedCount} bestätigte Bestellungen</span>
    <span className="rh-admin-stat-pill">{testCount} Testdatensätze</span>
@@ -113,9 +115,11 @@ export default async function AdminOrders({searchParams}:{searchParams:Promise<{
         <p><strong>{order.deliveryMethod==="pickup"?"Abholung:":"Versand:"}</strong> {order.deliveryMethod==="pickup"?(order.status==="delivered"?"Persönlich abgeholt":"Abholung ausstehend"):order.lines.length?`${order.trackingCarrier||"Noch nicht versendet"} ${order.trackingNumber||""}`:"Rein digital – kein DHL-Paket"}</p>
         {order.invoice&&<p><a href={`/api/admin/customer-document?orderId=${order.id}&type=invoice`} target="_blank" rel="noopener noreferrer">Rechnung {order.invoice.invoiceNumber} herunterladen</a></p>}
         {order.deliveryMethod!=="pickup"&&order.shippingJob&&<p><strong>DHL Automatik:</strong> {order.shippingJob.status} {order.shippingJob.trackingNumber||""}</p>}
+        {order.deliveryMethod==="dhl"&&order.shippingJob?.status==="needs_review"&&<div className="rh-admin-warning"><strong>DHL-Prüfung erforderlich</strong><p>{dhlFailureText(order.shippingJob.lastError)}</p><p>Fehler: {order.shippingJob.lastError||"Unbekannt"} · Versuche: {order.shippingJob.attemptCount}</p></div>}
         {labelOrderIds.has(order.id)&&<p><a href={`/api/admin/customer-document?orderId=${order.id}&type=label`} target="_blank" rel="noopener noreferrer">DHL Paketlabel PDF herunterladen</a></p>}
         {order.notifications.length>0&&<p><strong>Automatische E-Mails:</strong> {order.notifications.map(n=>n.stage+": "+n.status).join(" · ")}</p>}
         {order.fulfillmentNote&&<p><strong>Interne Notiz:</strong> {order.fulfillmentNote}</p>}</div>
+       {!order.testOnly&&order.deliveryMethod==="dhl"&&order.shippingJob?.status==="needs_review"&&!order.trackingNumber&&!labelOrderIds.has(order.id)&&["payment_authorized","payment_confirmed","preparing"].includes(order.status)&&<form action={validateOrderDhlAction} className="rh-admin-fulfillment-form"><h3>DHL-Versanddaten kostenlos prüfen</h3><p>Prüft die gespeicherte Adresse und das berechnete Paketgewicht. Kein Etikett, keine Zahlung, kein erneuter Buchungsversuch.</p><input type="hidden" name="id" value={order.id}/><button type="submit">DHL-Vorprüfung starten</button></form>}
        {!order.testOnly&&order.deliveryMethod==="dhl"&&order.lines.length>0&&order.paymentReference&&(order.status==="payment_authorized"?order.paymentReference.startsWith("KLARNA-HPP:")&&/^Klarna authorized: [0-9a-f-]{36}$/i.test(order.fulfillmentNote||""):["payment_confirmed","preparing"].includes(order.status)&&order.payments.some(p=>p.eventType==="PAYMENT.CAPTURE.COMPLETED"&&p.provider!=="manual"&&p.providerEventId.length>0))&&!order.trackingNumber&&["waiting_credentials","canceled"].includes(order.shippingJob?.status||"")&&<form action={createOrderDhlLabelAction} className="rh-admin-fulfillment-form">
         <h3>DHL Versandetikett erstellen</h3><p>Artikelgewicht: {order.lines.reduce((sum,l)=>sum+l.quantity*25,0)} g. Bitte das tatsächliche Gesamtgewicht inklusive Verpackung eingeben. Kostenpflichtige Buchung; noch keine Versandbestätigung.</p>
         <input type="hidden" name="id" value={order.id}/><label>Paketgewicht inkl. Verpackung (g)<input type="number" name="weightG" min={order.lines.reduce((sum,l)=>sum+l.quantity*25,0)+1} max={31500} step={1} required/></label><label><input type="checkbox" name="confirmed" required/> Kostenpflichtiges DHL-Etikett erstellen</label><button type="submit">Versandetikett erstellen</button>

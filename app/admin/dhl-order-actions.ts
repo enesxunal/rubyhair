@@ -3,8 +3,9 @@ import {redirect} from "next/navigation";
 import {revalidatePath} from "next/cache";
 import {isAdmin} from "@/lib/admin-auth";
 import {getPrisma} from "@/lib/prisma";
-import {measuredPackageWeightG} from "@/lib/dhl-weight";
-import {createDhlShipmentLabel,cancelDhlShipment,type ShippingAddress} from "@/lib/dhl-labels";
+import {safeDhlFailure,DhlShipmentError} from "@/lib/dhl-failure-policy";
+import {measuredPackageWeightG,packageTareG,packageWeightG} from "@/lib/dhl-weight";
+import {createDhlShipmentLabel,cancelDhlShipment,validateOrderDhlOnly,type ShippingAddress} from "@/lib/dhl-labels";
 
 const orderUrl="/admin/bestellungen?dhl=";
 const validId=(v:unknown):v is string=>typeof v==="string"&&/^[0-9a-f-]{36}$/i.test(v);
@@ -42,7 +43,7 @@ export async function createOrderDhlLabelAction(form:FormData){
    });
    result="created";
   }catch(e){
-   await db.shippingJob.updateMany({where:{id:job.id,status:"submitting"},data:{status:"needs_review",lastError:e instanceof Error?e.name:"UNKNOWN"}});
+   await db.shippingJob.updateMany({where:{id:job.id,status:"submitting"},data:{status:"needs_review",lastError:safeDhlFailure(e)}});
   }
  }catch(e){console.warn("DHL_MANUAL_CREATE_REVIEW",e instanceof Error?e.name:"UNKNOWN")}
  refresh();redirect(orderUrl+result);
@@ -80,4 +81,24 @@ export async function cancelOrderDhlLabelAction(form:FormData){
  refresh();
  if(fromCancellation&&orderNumber){revalidatePath("/admin/stornierung");redirect("/admin/stornierung?order="+orderNumber+"&dhl="+result);}
  redirect(orderUrl+result);
+}
+
+/** Validate actual saved shipment data without changing the job or booking postage. */
+export async function validateOrderDhlAction(form:FormData){
+ if(!await isAdmin())redirect("/admin/login");
+ const id=form.get("id");
+ if(!validId(id))redirect(orderUrl+"invalid");
+ let result="DHL_ORDER_NOT_ELIGIBLE",number="";
+ try{
+  const order=await getPrisma().order.findUnique({where:{id},include:{shippingJob:{select:{status:true,trackingNumber:true}},lines:{select:{quantity:true}}}});
+  if(order&&!order.testOnly&&order.deliveryMethod==="dhl"&&order.lines.length&&["payment_authorized","payment_confirmed","preparing"].includes(order.status)&&!order.trackingNumber&&order.shippingJob?.status==="needs_review"&&!order.shippingJob.trackingNumber){
+   number=String(order.orderNumber);
+   const tare=packageTareG();
+   if(tare===null)throw new DhlShipmentError("DHL_PACKAGE_WEIGHT_NOT_CONFIGURED");
+   let recipient:ShippingAddress;
+   try{recipient=address(order.shippingAddress)}catch{throw new DhlShipmentError("DHL_ADDRESS_INVALID")}
+   result=await validateOrderDhlOnly({orderNumber:number,recipient,weightG:packageWeightG(order.lines,tare)});
+  }
+ }catch(e){result=safeDhlFailure(e)}
+ redirect(orderUrl+"validation&dhlCode="+encodeURIComponent(result)+"&dhlOrder="+encodeURIComponent(number));
 }

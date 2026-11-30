@@ -110,7 +110,7 @@ test("Manual DHL purchase and cancellation require admin approval and isolate am
  const action=read("app/admin/dhl-order-actions.ts");
  const view=read("app/admin/bestellungen/page.tsx");
  const labels=read("src/lib/dhl-labels.ts");
- assert.equal((action.match(/if\(!await isAdmin\(\)\)/g)||[]).length,2);
+ assert.equal((action.match(/if\(!await isAdmin\(\)\)/g)||[]).length,3);
  assert.equal((action.match(/form.get\("confirmed"\)!=="on"/g)||[]).length,2);
  assert.match(action,/PAYMENT\.CAPTURE\.COMPLETED/);
  assert.match(action,/status:"submitting"/);
@@ -147,4 +147,26 @@ test("DHL sender is brand-only and invoice seller remains unchanged",()=>{
  assert.ok(labels.includes('splitGermanStreetAddress(RUBY_TEST_SELLER.street)'));
  assert.ok(page.includes('Vorgesehener Absender: Ruby Hair Extensions, Klara Strasse 19'));
  assert.ok(invoice.includes('name:"Ruby Hair / Herr Nazmi Bulganlar"'));
+});
+
+test("DHL failure reasons retain safe diagnostics without provider free text",async()=>{
+ const {DhlShipmentError,dhlValidationFailure,safeDhlFailure,dhlFailureText}=await import("../src/lib/dhl-failure-policy");
+ assert.equal(dhlValidationFailure(200,{items:[{sstatus:{status:200}}]}),null);
+ const result=dhlValidationFailure(400,{items:[{sstatus:{status:400},validationMessages:[{property:"details.weight",validationState:"Error",validationMessage:"Minimum weight 0.1kg for Jane Example"}]}]});
+ assert.equal(result,"DHL_DRY_RUN_REJECTED_400_WEIGHT_MIN");
+ assert.equal(safeDhlFailure(new DhlShipmentError(result!)),result);
+ assert.match(dhlFailureText(result),/Mindestgewicht/);
+ assert.equal(safeDhlFailure(new DhlShipmentError("Jane Example password secret")),"DHL_UNKNOWN_NEEDS_REVIEW");
+ assert.equal(dhlValidationFailure(200,{items:[{sstatus:{status:400},validationMessages:[{property:"consignee.postalCode",validationState:"Error",validationMessage:"private address"}]}]}),"DHL_DRY_RUN_REJECTED_200_POSTAL_CODE");
+ assert.equal(dhlValidationFailure(500,null),"DHL_DRY_RUN_REJECTED_500");
+});
+test("order-specific validation is authenticated and never books or changes a job",()=>{
+ const action=read("app/admin/dhl-order-actions.ts").split("export async function validateOrderDhlAction")[1];
+ const probe=read("src/lib/dhl-labels.ts").split("export async function validateOrderDhlOnly")[1].split("export async function createDhlShipmentLabel")[0];
+ assert.match(action,/await isAdmin/);
+ assert.match(action,/status==="needs_review"/);
+ assert.match(action,/validateOrderDhlOnly/);
+ assert.doesNotMatch(action,/updateMany|createDhlShipmentLabel|captureAuthorizedKlarna|\.delete\(/);
+ assert.match(probe,/checkedShipment/);
+ assert.doesNotMatch(probe,/includeDocs|createDhlShipmentLabel/);
 });

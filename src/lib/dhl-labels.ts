@@ -3,7 +3,8 @@ import {loadPaymentValues} from "@/lib/payment-secrets";
 import {buildDhlTokenRequest,type DhlCredentials} from "@/lib/dhl-auth-contract";
 import {RUBY_TEST_SELLER} from "@/lib/qa-invoice";
 
-export class DhlShipmentError extends Error{constructor(public readonly reason:string){super(reason);this.name="DhlShipmentError"}}
+import {DhlShipmentError,dhlValidationFailure,safeDhlFailure} from "@/lib/dhl-failure-policy";
+export {DhlShipmentError};
 export type ShippingAddress={firstName:string;lastName:string;street:string;postalCode:string;city:string;country:"DE"};
 
 // The DHL API has separate street and house number fields. Checkout stores a
@@ -40,26 +41,33 @@ async function credentials():Promise<DhlCredentials>{
  return Object.fromEntries(fields.map((f,i)=>[f,parts[i]])) as DhlCredentials;
 }
 
-export async function createDhlShipmentLabel(input:{orderNumber:string;recipient:ShippingAddress;weightG:number},send:typeof fetch=fetch,manual=false){
- if(!manual&&process.env.RUBY_DHL_LIVE_LABELS_ENABLED!=="true")throw new DhlShipmentError("DHL_LABEL_CREATION_DISABLED");
- if(process.env.RUBY_DHL_SENDER_APPROVED!=="true")throw new DhlShipmentError("DHL_SENDER_NOT_APPROVED");
- const weightG=input.weightG,creds=await credentials();
+type ShipmentInput={orderNumber:string;recipient:ShippingAddress;weightG:number};
+async function checkedShipment(input:ShipmentInput,send:typeof fetch){
+ const creds=await credentials();
  const date=new Intl.DateTimeFormat("en-CA",{year:"numeric",month:"2-digit",day:"2-digit",timeZone:"Europe/Berlin"}).format(new Date());
- const payload=buildDhlShipmentBody({billingNumber:creds.billingNumber,orderNumber:input.orderNumber,recipient:input.recipient,weightG,shipDate:date});
+ const payload=buildDhlShipmentBody({billingNumber:creds.billingNumber,orderNumber:input.orderNumber,recipient:input.recipient,weightG:input.weightG,shipDate:date});
  const auth=buildDhlTokenRequest("live",creds);
  const authResponse=await send(auth.url,{...auth.init,signal:AbortSignal.timeout(11000),redirect:"error"});
  if(!authResponse.ok)throw new DhlShipmentError("DHL_AUTH_FAILED");
  const token=await authResponse.json() as {access_token?:string};
  if(!token.access_token||token.access_token.length<10)throw new DhlShipmentError("DHL_AUTH_INVALID");
  const root="https://api-eu.dhl.com/parcel/de/shipping/v2/orders";
- const headers={Authorization:"Bearer "+token.access_token,
-  "Content-Type":"application/json",Accept:"application/json"};
+ const headers={Authorization:"Bearer "+token.access_token,"Content-Type":"application/json",Accept:"application/json"};
  const dry=await send(root+"?validate=true",{method:"POST",headers,body:JSON.stringify(payload),redirect:"error",signal:AbortSignal.timeout(13000)});
- if(!dry.ok)throw new DhlShipmentError("DHL_DRY_RUN_REJECTED_"+dry.status);
- const dryResponse=await dry.json() as {items?:{sstatus?:{status?:number};validationMessages?:{validationState?:string}[]}[]};
- if(!dryResponse.items||dryResponse.items.length!==1||dryResponse.items[0].sstatus?.status!==200||
-    dryResponse.items[0].validationMessages?.some(m=>m.validationState==="Error"))
-  throw new DhlShipmentError("DHL_DRY_RUN_ITEM_INVALID");
+ const body=await dry.json().catch(()=>null);
+ const failure=dhlValidationFailure(dry.status,body);
+ if(failure)throw new DhlShipmentError(failure);
+ return {root,headers,payload};
+}
+/** Only OAuth and DHL validate=true. No label purchase or order mutation. */
+export async function validateOrderDhlOnly(input:ShipmentInput,send:typeof fetch=fetch){
+ try{await checkedShipment(input,send);return "DHL_VALIDATION_OK"}
+ catch(e){const code=safeDhlFailure(e);return code==="DHL_UNKNOWN_NEEDS_REVIEW"?"DHL_VALIDATION_UNAVAILABLE":code}
+}
+export async function createDhlShipmentLabel(input:ShipmentInput,send:typeof fetch=fetch,manual=false){
+ if(!manual&&process.env.RUBY_DHL_LIVE_LABELS_ENABLED!=="true")throw new DhlShipmentError("DHL_LABEL_CREATION_DISABLED");
+ if(process.env.RUBY_DHL_SENDER_APPROVED!=="true")throw new DhlShipmentError("DHL_SENDER_NOT_APPROVED");
+ const {root,headers,payload}=await checkedShipment(input,send);
  // A successful live label creation can incur carrier charges. Call only from
  // the separately enabled, claimed, provider-verified fulfillment worker.
  const res=await send(root+"?includeDocs=include&docFormat=PDF",{

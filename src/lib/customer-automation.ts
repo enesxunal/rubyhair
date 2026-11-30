@@ -5,6 +5,7 @@ import {revalidateTag} from "next/cache";
 import {paypalReservationReleasable,klarnaReservationReleasable} from "@/lib/stock-reservation-policy";
 import {packageTareG,packageWeightG} from "@/lib/dhl-weight";
 import {getDhlIntegrationReadiness} from "@/lib/dhl-api";
+import {safeDhlFailure} from "@/lib/dhl-failure-policy";
 import {createDhlShipmentLabel,validateDhlLiveTemplateOnly,type ShippingAddress} from "@/lib/dhl-labels";
 import {sendStoreOrderMail} from "@/lib/store-mail-transport";
 import {loadStoreMailSettings,adminOrderNotificationRecipients} from "@/lib/store-mail-settings";
@@ -128,7 +129,7 @@ export async function createQueuedDhlLabels(limit=5){
    });
    created++;
   }catch(e){
-   await db().shippingJob.updateMany({where:{id:job.id,status:"submitting"},data:{status:"needs_review",lastError:safeError(e)}});
+   await db().shippingJob.updateMany({where:{id:job.id,status:"submitting"},data:{status:"needs_review",lastError:safeDhlFailure(e)}});
    // An unknown carrier response may already have bought a label; do not retry.
   }
  }
