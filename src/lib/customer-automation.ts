@@ -94,7 +94,7 @@ export async function captureAuthorizedKlarna(orderId:string){
 /** Prepare a label only after provider payment or verified Klarna authorization,
  * only when merchant-supplied DHL contract credentials and package weight exist.
  * An ambiguous label response is held for manual reconciliation to avoid buying two labels. */
-export async function createQueuedDhlLabels(limit=5){
+export async function createQueuedDhlLabels(limit=5,onlyOrderId?:string){
  if(process.env.RUBY_DHL_LIVE_LABELS_ENABLED!=="true"||process.env.RUBY_DHL_SENDER_APPROVED!=="true")return {created:0,skipped:"DHL_LABELS_DISABLED"};
  const tare=packageTareG();if(tare===null)return {created:0,skipped:"DHL_PACKAGING_WEIGHT_NOT_CONFIGURED"};
  // No retrospective bookings for orders placed before the automation launch.
@@ -109,7 +109,7 @@ export async function createQueuedDhlLabels(limit=5){
  // accepts the current contract and sender template.
  const validation=await validateDhlLiveTemplateOnly();
  if(validation!=="valid")return {created:0,skipped:"DHL_VALIDATION_"+validation.toUpperCase()};
- const rows=await db().shippingJob.findMany({where:{status:"waiting_credentials",trackingNumber:null,labelPdf:null,order:{is:{testOnly:false,deliveryMethod:"dhl",createdAt:{gte:new Date(startAt)},trackingNumber:null,status:{in:["payment_confirmed","payment_authorized","preparing"]}}}},orderBy:{createdAt:"asc"},take:Math.max(1,Math.min(limit,10))});
+ const rows=await db().shippingJob.findMany({where:{status:"waiting_credentials",trackingNumber:null,labelPdf:null,...(onlyOrderId?{orderId:onlyOrderId}:{}),order:{is:{testOnly:false,deliveryMethod:"dhl",createdAt:{gte:new Date(startAt)},trackingNumber:null,status:{in:["payment_confirmed","payment_authorized","preparing"]}}}},orderBy:{createdAt:"asc"},take:Math.max(1,Math.min(limit,10))});
  let created=0;
  for(const job of rows){
   const order=await db().order.findUnique({where:{id:job.orderId},include:{lines:{select:{quantity:true}},payments:true}});
@@ -137,8 +137,8 @@ export async function createQueuedDhlLabels(limit=5){
 }
 
 /** Creating a label is NOT proof of parcel handover. Never capture Klarna here. */
-export async function finalizePreparedShippingJobs(limit=5){
- const jobs=await db().shippingJob.findMany({where:{status:"label_created"},take:Math.max(1,Math.min(limit,10)),orderBy:{createdAt:"asc"}});
+export async function finalizePreparedShippingJobs(limit=5,onlyOrderId?:string){
+ const jobs=await db().shippingJob.findMany({where:{status:"label_created",...(onlyOrderId?{orderId:onlyOrderId}:{})},take:Math.max(1,Math.min(limit,10)),orderBy:{createdAt:"asc"}});
  let prepared=0;
  for(const job of jobs){
   try{

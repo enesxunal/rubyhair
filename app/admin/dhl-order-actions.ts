@@ -2,6 +2,7 @@
 import {redirect} from "next/navigation";
 import {revalidatePath} from "next/cache";
 import {isAdmin} from "@/lib/admin-auth";
+import {createQueuedDhlLabels,finalizePreparedShippingJobs} from "@/lib/customer-automation";
 import {getPrisma} from "@/lib/prisma";
 import {safeDhlFailure,DhlShipmentError} from "@/lib/dhl-failure-policy";
 import {measuredPackageWeightG,packageTareG,packageWeightG} from "@/lib/dhl-weight";
@@ -81,6 +82,24 @@ export async function cancelOrderDhlLabelAction(form:FormData){
  refresh();
  if(fromCancellation&&orderNumber){revalidatePath("/admin/stornierung");redirect("/admin/stornierung?order="+orderNumber+"&dhl="+result);}
  redirect(orderUrl+result);
+}
+
+/** Process one already eligible queued order, never reset an ambiguous job. */
+export async function processQueuedDhlAction(form:FormData){
+ if(!await isAdmin())redirect("/admin/login");
+ const id=form.get("id");
+ if(!validId(id)||form.get("portalChecked")!=="on")redirect(orderUrl+"invalid");
+ let result="review";
+ try{
+  const order=await getPrisma().order.findUnique({where:{id},select:{testOnly:true,deliveryMethod:true,status:true,trackingNumber:true,shippingJob:{select:{status:true,trackingNumber:true}}}});
+  if(order&&!order.testOnly&&order.deliveryMethod==="dhl"&&["payment_authorized","payment_confirmed","preparing"].includes(order.status)&&!order.trackingNumber&&order.shippingJob?.status==="waiting_credentials"&&!order.shippingJob.trackingNumber){
+   await createQueuedDhlLabels(1,id);
+   await finalizePreparedShippingJobs(1,id);
+   const current=await getPrisma().shippingJob.findUnique({where:{orderId:id},select:{status:true,trackingNumber:true}});
+   if(current?.status==="awaiting_handover"&&current.trackingNumber)result="created";
+  }
+ }catch{console.warn("DHL_SINGLE_QUEUE_PROCESS_REVIEW")}
+ refresh();redirect(orderUrl+result);
 }
 
 /** Validate actual saved shipment data without changing the job or booking postage. */

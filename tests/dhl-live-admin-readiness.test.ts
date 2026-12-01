@@ -110,7 +110,7 @@ test("Manual DHL purchase and cancellation require admin approval and isolate am
  const action=read("app/admin/dhl-order-actions.ts");
  const view=read("app/admin/bestellungen/page.tsx");
  const labels=read("src/lib/dhl-labels.ts");
- assert.equal((action.match(/if\(!await isAdmin\(\)\)/g)||[]).length,3);
+ assert.equal((action.match(/if\(!await isAdmin\(\)\)/g)||[]).length,4);
  assert.equal((action.match(/form.get\("confirmed"\)!=="on"/g)||[]).length,2);
  assert.match(action,/PAYMENT\.CAPTURE\.COMPLETED/);
  assert.match(action,/status:"submitting"/);
@@ -169,4 +169,16 @@ test("order-specific validation is authenticated and never books or changes a jo
  assert.doesNotMatch(action,/updateMany|createDhlShipmentLabel|captureAuthorizedKlarna|\.delete\(/);
  assert.match(probe,/checkedShipment/);
  assert.doesNotMatch(probe,/includeDocs|createDhlShipmentLabel/);
+});
+
+test("single order queue processing cannot reset ambiguous jobs or capture Klarna",()=>{
+ const action=read("app/admin/dhl-order-actions.ts").split("export async function processQueuedDhlAction")[1].split("export async function validateOrderDhlAction")[0];
+ const worker=read("src/lib/customer-automation.ts");
+ assert.match(action,/await isAdmin/);
+ assert.match(action,/portalChecked/);
+ assert.match(action,/status==="waiting_credentials"/);
+ assert.match(action,/createQueuedDhlLabels\(1,id\)/);
+ assert.match(action,/finalizePreparedShippingJobs\(1,id\)/);
+ assert.doesNotMatch(action,/updateMany|captureAuthorizedKlarna/);
+ assert.equal((worker.match(/onlyOrderId\?\{orderId:onlyOrderId\}/g)||[]).length,2);
 });
