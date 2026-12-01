@@ -19,3 +19,13 @@ test("expired campaign uses regular current price; invalid and internal products
  assert.ok(feed.includes("165.00 EUR"));
  assert.equal((feed.match(/<item>/g)||[]).length,1);
 });
+
+test("Meta feed uses numeric variant IDs matching Pixel while Google IDs stay unchanged",()=>{
+ const meta=buildMerchantFeed([p],"https://rubyhair.de",499,"meta");
+ const google=buildMerchantFeed([p],"https://rubyhair.de",499);
+ assert.ok(meta.includes("<g:id>883</g:id>"));
+ assert.ok(!meta.includes("<g:id>RH-883</g:id>"));
+ assert.ok(google.includes("<g:id>RH-883</g:id>"));
+ assert.equal(meta.replace("<g:id>883</g:id>","<g:id>RH-883</g:id>"),google);
+ assert.equal((meta.match(/<item>/g)||[]).length,1);
+});
