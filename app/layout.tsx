@@ -24,6 +24,7 @@ export const metadata:Metadata={
   title:{default:"Echthaar Extensions kaufen – Tape-in & Keratin | Ruby Hair",template:"%s | Ruby Hair"},
   description:"Entdecke Ruby Hair Echthaar Extensions: Tape-in 45–50 cm und 55–60 cm sowie Keratin Bondings. Farben, Längen und verfügbare Varianten online vergleichen.",
   metadataBase:new URL(siteOrigin()),
+  verification:{google:"0tUuKcL26NRrqvovRb8qov55aCMtVhpuvIT_SJLBn6Y"},
   icons:{
     icon:[{url:"/ruby-hair-favicon-48.png?v=20261118",type:"image/png",sizes:"48x48"},{url:"/favicon.ico?v=20261118",type:"image/x-icon",sizes:"any"}],
     shortcut:["/favicon.ico?v=20261118"],
